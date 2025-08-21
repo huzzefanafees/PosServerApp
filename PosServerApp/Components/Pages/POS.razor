@@ -6,6 +6,20 @@
 @rendermode InteractiveServer
 <h3>POS (Cash Only)</h3>
 
+<div class="mb-3">
+    <label for="warehouseSelect"><b>Select Warehouse:</b></label>
+    <InputSelect id="warehouseSelect" @bind-Value="selectedWarehouseId" class="form-select">
+        <option value="">-- Select --</option>
+        @if (warehouses != null)
+        {
+            foreach (var w in warehouses)
+            {
+                <option value="@w.WarehouseId">@w.Name</option>
+            }
+        }
+    </InputSelect>
+</div>
+
 <div class="row">
     <div class="col-6">
         <h5>Products</h5>
@@ -58,13 +72,15 @@
             </table>
 
             <p><strong>Subtotal:</strong> @Subtotal.ToString("N2") PKR</p>
-            <button class="btn btn-success" @onclick="CheckoutCash">Checkout (Cash)</button>
+            <button class="btn btn-success" @onclick="CheckoutCash" disabled="@(cart.Count == 0 || selectedWarehouseId == 0)">Checkout (Cash)</button>
         }
     </div>
 </div>
 
 @code {
     List<ProductView>? products;
+    List<Warehouse>? warehouses;
+    int selectedWarehouseId = 0;
     class CartItem { public ProductView Product; public decimal Quantity = 1; }
     List<CartItem> cart = new();
 
@@ -73,6 +89,9 @@
     protected override async Task OnInitializedAsync()
     {
         products = await CatalogService.GetActiveProductsAsync();
+        warehouses = await CatalogService.GetWarehousesAsync();
+        if (warehouses != null && warehouses.Count > 0)
+            selectedWarehouseId = warehouses[0].WarehouseId;
     }
 
     void AddToCart(ProductView p)
@@ -91,7 +110,21 @@
 
     async Task CheckoutCash()
     {
-        if (!cart.Any()) return;
+        if (!cart.Any() || selectedWarehouseId == 0)
+        {
+            await JS.InvokeVoidAsync("alert", "Cart is empty or warehouse not selected.");
+            return;
+        }
+        if (cart.Any(c => c.Quantity <= 0))
+        {
+            await JS.InvokeVoidAsync("alert", "All quantities must be greater than zero.");
+            return;
+        }
+        if (cart.Any(c => c.Product.RetailPrice < 0))
+        {
+            await JS.InvokeVoidAsync("alert", "Product price cannot be negative.");
+            return;
+        }
 
         var sale = new SaleDto
         {
@@ -101,6 +134,7 @@
             DiscountAmount = 0,
             TaxAmount = 0,
             TotalAmount = Subtotal,
+            WarehouseId = selectedWarehouseId,
             Lines = cart.Select(c => new SaleLineDto
             {
                 ProductId = c.Product.ProductId,
@@ -109,22 +143,26 @@
                 LineDiscountAmount = 0,
                 LineTaxAmount = 0,
                 UnitCost = null,
-                WarehouseId = null
+                WarehouseId = selectedWarehouseId
             }).ToList(),
             Payments = new List<PaymentDto>
             {
-                new PaymentDto { PaymentMethodId = 1, Amount = Subtotal } // ensure Cash method exists with id=1
+                new PaymentDto { PaymentMethodId = 1, Amount = Subtotal }
             }
         };
 
         try
         {
-            var saleId = await SalesService.CreateSaleAsync(sale, createdByUserId: 1);
+            long saleId = await SalesService.CreateSaleAsync(sale, createdByUserId: 1); // Changed to long
             await JS.InvokeVoidAsync("alert", $"Sale created: {saleId}");
             cart.Clear();
-            products = await CatalogService.GetActiveProductsAsync(); // reload products and stock
+            products = await CatalogService.GetActiveProductsAsync();
             StateHasChanged();
             NavigationManager.NavigateTo("/", forceLoad: false);
+        }
+        catch (InvalidOperationException ex)
+        {
+            await JS.InvokeVoidAsync("alert", $"Validation error: {ex.Message}");
         }
         catch (Exception ex)
         {

@@ -58,3 +58,9 @@ h1:focus {
 .form-floating > .form-control-plaintext:focus::placeholder, .form-floating > .form-control:focus::placeholder {
     text-align: start;
 }
+/* hide elements with .no-print when using browser print dialog */
+@media print {
+    .no-print {
+        display: none !important;
+    }
+}

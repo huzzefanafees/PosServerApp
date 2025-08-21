@@ -2,6 +2,7 @@
 @using PosServerApp.Models
 @using PosServerApp.Repositories
 @inject ISalesRepository _repo
+@inject IJSRuntime JS
 @rendermode InteractiveServer
 
 <h3>🧾 Sales History</h3>
@@ -35,6 +36,7 @@ else
                 <th>Date</th>
                 <th>Total Amount</th>
                 <th>Payment Method</th>
+                <th></th>
             </tr>
         </thead>
         <tbody>
@@ -45,16 +47,76 @@ else
                     <td>@s.SaleDate.ToString("yyyy-MM-dd HH:mm")</td>
                     <td>@s.TotalAmount.ToString("C")</td>
                     <td>@s.PaymentMethod</td>
+                    <td>
+                        <button class="btn btn-link" @onclick="() => ShowSaleDetails(s.SaleId)">Details</button>
+                    </td>
                 </tr>
             }
         </tbody>
     </table>
 }
 
+@if (showDetails && saleDetails != null)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background:rgba(0,0,0,0.3);">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content" id="print-area">
+                <div class="modal-header">
+                    <h5 class="modal-title">Sale Details - @saleDetails.SaleReference (@saleDetails.SaleDate.ToString("g"))</h5>
+                    <button type="button" class="btn-close no-print" @onclick="CloseDetails"></button>
+                </div>
+                <div class="modal-body">
+                    <div><b>Total:</b> @saleDetails.TotalAmount.ToString("C")</div>
+                    <div><b>Warehouse:</b> @saleDetails.WarehouseId</div>
+                    <div><b>Subtotal:</b> @saleDetails.SubTotal.ToString("C")</div>
+                    <div><b>Discount:</b> @saleDetails.DiscountAmount.ToString("C")</div>
+                    <div><b>Tax:</b> @saleDetails.TaxAmount.ToString("C")</div>
+                    <hr />
+                    <h6>Lines</h6>
+                    <table class="table table-sm">
+                        <thead><tr><th>ProductId</th><th>Qty</th><th>Unit Price</th><th>Line Total</th></tr></thead>
+                        <tbody>
+                        @foreach (var l in saleDetails.Lines)
+                        {
+                            <tr>
+                                <td>@l.ProductId</td>
+                                <td>@l.Quantity</td>
+                                <td>@l.UnitPrice.ToString("N2")</td>
+                                <td>@((l.UnitPrice * l.Quantity - l.LineDiscountAmount + l.LineTaxAmount).ToString("N2"))</td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                    <h6>Payments</h6>
+                    <table class="table table-sm">
+                        <thead><tr><th>Method</th><th>Amount</th></tr></thead>
+                        <tbody>
+                        @foreach (var p in saleDetails.Payments)
+                        {
+                            <tr>
+                                <td>@p.PaymentMethodId</td>
+                                <td>@p.Amount.ToString("N2")</td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-secondary no-print" @onclick="CloseDetails">Close</button>
+                    <button class="btn btn-primary no-print" @onclick="PrintReceipt">Print</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
 @code {
     private List<SaleHistory> sales;
     private DateTime? fromDate;
     private DateTime? toDate;
+
+    private bool showDetails = false;
+    private SaleDto? saleDetails;
 
     protected override async Task OnInitializedAsync()
     {
@@ -64,5 +126,23 @@ else
     private async Task LoadSales()
     {
         sales = await _repo.GetSalesHistoryAsync(fromDate, toDate);
+    }
+
+    private async Task ShowSaleDetails(long saleId) // Changed to long
+    {
+        saleDetails = await _repo.GetSaleByIdAsync(saleId);
+        showDetails = saleDetails != null;
+        StateHasChanged();
+    }
+
+    private void CloseDetails()
+    {
+        showDetails = false;
+        saleDetails = null;
+    }
+
+    private async Task PrintReceipt()
+    {
+        await JS.InvokeVoidAsync("printElementAsPdf", "print-area");
     }
 }

@@ -106,7 +106,7 @@
 
     private async Task AddProduct()
     {
-        await _salesRepo.AddProductAsync(newProduct);
+        await _salesRepo.AddProductAsync(newProduct, 1); // TODO: Replace 1 with actual user ID if available
         products = await _salesRepo.GetProductsAsync();
         newProduct = new(); // reset form
     }
