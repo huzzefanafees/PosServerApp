@@ -1,0 +1,136 @@
+﻿@page "/"
+@inject PosServerApp.Services.ICatalogService CatalogService
+@inject PosServerApp.Services.ISalesService SalesService
+@inject NavigationManager NavigationManager
+@using PosServerApp.Models
+@rendermode InteractiveServer
+<h3>POS (Cash Only)</h3>
+
+<div class="row">
+    <div class="col-6">
+        <h5>Products</h5>
+        @if (products == null)
+        {
+            <p><em>Loading...</em></p>
+        }
+        else
+        {
+            <ul class="list-group">
+                @foreach (var p in products)
+                {
+                    var cartItem = cart.FirstOrDefault(c => c.Product.ProductId == p.ProductId);
+                    var maxedOut = cartItem != null && cartItem.Quantity >= p.QuantityOnHand;
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <div>
+                            <strong>@p.Name</strong> <div class="text-muted">@p.RetailPrice.ToString("N2") PKR</div>
+                            <div class="text-muted small">Stock: @p.QuantityOnHand</div>
+                        </div>
+                        <div>
+                            <button class="btn btn-sm btn-primary" @onclick="() => AddToCart(p)" disabled="@(p.QuantityOnHand == 0 || maxedOut)">Add</button>
+                        </div>
+                    </li>
+                }
+            </ul>
+        }
+    </div>
+
+    <div class="col-6">
+        <h5>Cart</h5>
+        @if (!cart.Any())
+        {
+            <p>No items</p>
+        }
+        else
+        {
+            <table class="table">
+                <thead><tr><th>Item</th><th>Qty</th><th>Price</th><th>Total</th></tr></thead>
+                <tbody>
+                    @foreach (var item in cart)
+                    {
+                        <tr>
+                            <td>@item.Product.Name</td>
+                            <td>@item.Quantity</td>
+                            <td>@item.Product.RetailPrice.ToString("N2")</td>
+                            <td>@(item.Product.RetailPrice* item.Quantity).ToString("N2")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+
+            <p><strong>Subtotal:</strong> @Subtotal.ToString("N2") PKR</p>
+            <button class="btn btn-success" @onclick="CheckoutCash">Checkout (Cash)</button>
+        }
+    </div>
+</div>
+
+@code {
+    List<ProductView>? products;
+    class CartItem { public ProductView Product; public decimal Quantity = 1; }
+    List<CartItem> cart = new();
+
+    decimal Subtotal => cart.Sum(i => i.Product.RetailPrice * i.Quantity);
+
+    protected override async Task OnInitializedAsync()
+    {
+        products = await CatalogService.GetActiveProductsAsync();
+    }
+
+    void AddToCart(ProductView p)
+    {
+        var exist = cart.FirstOrDefault(c => c.Product.ProductId == p.ProductId);
+        if (exist != null)
+        {
+            if (exist.Quantity < p.QuantityOnHand)
+                exist.Quantity++;
+        }
+        else if (p.QuantityOnHand > 0)
+        {
+            cart.Add(new CartItem { Product = p, Quantity = 1 });
+        }
+    }
+
+    async Task CheckoutCash()
+    {
+        if (!cart.Any()) return;
+
+        var sale = new SaleDto
+        {
+            SaleReference = $"POS-{DateTime.UtcNow:yyyyMMddHHmmss}",
+            SaleDate = DateTime.UtcNow,
+            SubTotal = Subtotal,
+            DiscountAmount = 0,
+            TaxAmount = 0,
+            TotalAmount = Subtotal,
+            Lines = cart.Select(c => new SaleLineDto
+            {
+                ProductId = c.Product.ProductId,
+                Quantity = c.Quantity,
+                UnitPrice = c.Product.RetailPrice,
+                LineDiscountAmount = 0,
+                LineTaxAmount = 0,
+                UnitCost = null,
+                WarehouseId = null
+            }).ToList(),
+            Payments = new List<PaymentDto>
+            {
+                new PaymentDto { PaymentMethodId = 1, Amount = Subtotal } // ensure Cash method exists with id=1
+            }
+        };
+
+        try
+        {
+            var saleId = await SalesService.CreateSaleAsync(sale, createdByUserId: 1);
+            await JS.InvokeVoidAsync("alert", $"Sale created: {saleId}");
+            cart.Clear();
+            products = await CatalogService.GetActiveProductsAsync(); // reload products and stock
+            StateHasChanged();
+            NavigationManager.NavigateTo("/", forceLoad: false);
+        }
+        catch (Exception ex)
+        {
+            await JS.InvokeVoidAsync("alert", $"Error: {ex.Message}");
+        }
+    }
+
+    [Inject] IJSRuntime JS { get; set; } = default!;
+}

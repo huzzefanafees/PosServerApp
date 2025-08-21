@@ -1,0 +1,49 @@
+﻿@page "/stock"
+@using PosServerApp.Models
+@using PosServerApp.Repositories
+@inject ISalesRepository SalesRepo
+@rendermode InteractiveServer
+
+<h2 class="mb-3">🏬 Stock by Warehouse</h2>
+
+@if (stockList == null)
+{
+    <p><em>Loading...</em></p>
+}
+else if (!stockList.Any())
+{
+    <p>No stock records found.</p>
+}
+else
+{
+    <table class="table table-bordered table-striped">
+        <thead class="table-dark">
+            <tr>
+                <th>Product</th>
+                <th>SKU</th>
+                <th>Warehouse</th>
+                <th>Quantity</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var s in stockList)
+            {
+                <tr>
+                    <td>@s.ProductName</td>
+                    <td>@s.SKU</td>
+                    <td>@s.WarehouseName</td>
+                    <td>@s.QuantityOnHand</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<StockViewModel>? stockList;
+
+    protected override async Task OnInitializedAsync()
+    {
+        stockList = await SalesRepo.GetStockAsync();
+    }
+}

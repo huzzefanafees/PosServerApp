@@ -1,0 +1,68 @@
+﻿@page "/sales"
+@using PosServerApp.Models
+@using PosServerApp.Repositories
+@inject ISalesRepository _repo
+@rendermode InteractiveServer
+
+<h3>🧾 Sales History</h3>
+
+<div class="row mb-3">
+    <div class="col-md-3">
+        <input type="date" class="form-control" @bind="fromDate" />
+    </div>
+    <div class="col-md-3">
+        <input type="date" class="form-control" @bind="toDate" />
+    </div>
+    <div class="col-md-2">
+        <button class="btn btn-primary" @onclick="LoadSales">Filter</button>
+    </div>
+</div>
+
+@if (sales == null)
+{
+    <p><em>Loading...</em></p>
+}
+else if (!sales.Any())
+{
+    <p>No sales found for the selected period.</p>
+}
+else
+{
+    <table class="table table-bordered table-striped">
+        <thead>
+            <tr>
+                <th>Sale ID</th>
+                <th>Date</th>
+                <th>Total Amount</th>
+                <th>Payment Method</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var s in sales)
+            {
+                <tr>
+                    <td>@s.SaleId</td>
+                    <td>@s.SaleDate.ToString("yyyy-MM-dd HH:mm")</td>
+                    <td>@s.TotalAmount.ToString("C")</td>
+                    <td>@s.PaymentMethod</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<SaleHistory> sales;
+    private DateTime? fromDate;
+    private DateTime? toDate;
+
+    protected override async Task OnInitializedAsync()
+    {
+        sales = await _repo.GetSalesHistoryAsync();
+    }
+
+    private async Task LoadSales()
+    {
+        sales = await _repo.GetSalesHistoryAsync(fromDate, toDate);
+    }
+}

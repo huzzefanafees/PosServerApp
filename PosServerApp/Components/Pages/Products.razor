@@ -1,0 +1,154 @@
+﻿@page "/products"
+@using PosServerApp.Repositories
+@using PosServerApp.Models
+@using PosServerApp.Services
+@inject ISalesRepository _salesRepo
+@rendermode InteractiveServer
+
+<h2 class="mb-3">Products</h2>
+
+<!-- Add Product Form -->
+<div class="card p-3 mb-4" hidden="@(editProduct != null)">
+    <h4>Add Product</h4>
+    <div class="mb-2">
+        <input @bind="newProduct.SKU" placeholder="SKU" class="form-control" />
+    </div>
+    <div class="mb-2">
+        <input @bind="newProduct.Barcode" placeholder="Barcode" class="form-control" />
+    </div>
+    <div class="mb-2">
+        <input @bind="newProduct.Name" placeholder="Product Name" class="form-control" />
+    </div>
+    <div class="mb-2">
+        <input @bind="newProduct.Unit" placeholder="Unit (pc/kg)" class="form-control" />
+    </div>
+    <div class="mb-2">
+        <input type="number" @bind="newProduct.RetailPrice" placeholder="Retail Price" class="form-control" />
+    </div>
+    <div class="mb-2">
+        <input type="number" @bind="newProduct.StandardCost" placeholder="Cost Price" class="form-control" />
+    </div>
+    <button class="btn btn-success" @onclick="AddProduct">Add Product</button>
+</div>
+
+<!-- Edit Product Form -->
+@if (editProduct != null)
+{
+    <div class="card p-3 mb-4">
+        <h4>Edit Product</h4>
+        <div class="mb-2">
+            <input @bind="editProduct.SKU" placeholder="SKU" class="form-control" />
+        </div>
+        <div class="mb-2">
+            <input @bind="editProduct.Barcode" placeholder="Barcode" class="form-control" />
+        </div>
+        <div class="mb-2">
+            <input @bind="editProduct.Name" placeholder="Product Name" class="form-control" />
+        </div>
+        <div class="mb-2">
+            <input @bind="editProduct.Unit" placeholder="Unit (pc/kg)" class="form-control" />
+        </div>
+        <div class="mb-2">
+            <input type="number" @bind="editProduct.RetailPrice" placeholder="Retail Price" class="form-control" />
+        </div>
+        <div class="mb-2">
+            <input type="number" @bind="editProduct.StandardCost" placeholder="Cost Price" class="form-control" />
+        </div>
+        <div class="mb-2">
+            <label><input type="checkbox" @bind="editProduct.IsActive" /> Active</label>
+        </div>
+        <button class="btn btn-primary me-2" @onclick="SaveEditProduct">Save</button>
+        <button class="btn btn-secondary" @onclick="CancelEdit">Cancel</button>
+    </div>
+}
+
+<!-- Product List -->
+<table class="table table-striped">
+    <thead>
+        <tr>
+            <th>SKU</th>
+            <th>Name</th>
+            <th>Unit</th>
+            <th>Retail Price</th>
+            <th>Cost</th>
+            <th>Active</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var product in products)
+        {
+            <tr>
+                <td>@product.SKU</td>
+                <td>@product.Name</td>
+                <td>@product.Unit</td>
+                <td>@product.RetailPrice</td>
+                <td>@product.StandardCost</td>
+                <td>@(product.IsActive ? "Yes" : "No")</td>
+                <td>
+                    <button class="btn btn-sm btn-primary" @onclick="() => EditProduct(product.ProductId)">Edit</button>
+                    <button class="btn btn-sm btn-danger" @onclick="() => DeleteProduct(product.ProductId)">Delete</button>
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+@code {
+    private List<Product> products = new();
+    private Product newProduct = new();
+    private Product? editProduct;
+
+    protected override async Task OnInitializedAsync()
+    {
+        products = await _salesRepo.GetProductsAsync();
+    }
+
+    private async Task AddProduct()
+    {
+        await _salesRepo.AddProductAsync(newProduct);
+        products = await _salesRepo.GetProductsAsync();
+        newProduct = new(); // reset form
+    }
+
+    private async Task DeleteProduct(int id)
+    {
+        await _salesRepo.DeleteProductAsync(id);
+        products = await _salesRepo.GetProductsAsync();
+    }
+
+    private void EditProduct(int id)
+    {
+        var prod = products.FirstOrDefault(p => p.ProductId == id);
+        if (prod != null)
+        {
+            // Create a copy to avoid editing the list directly
+            editProduct = new Product
+            {
+                ProductId = prod.ProductId,
+                SKU = prod.SKU,
+                Barcode = prod.Barcode,
+                Name = prod.Name,
+                Unit = prod.Unit,
+                RetailPrice = prod.RetailPrice,
+                StandardCost = prod.StandardCost,
+                IsActive = prod.IsActive
+            };
+        }
+    }
+
+    private async Task SaveEditProduct()
+    {
+        if (editProduct != null)
+        {
+            await _salesRepo.UpdateProductAsync(editProduct);
+            products = await _salesRepo.GetProductsAsync();
+            editProduct = null;
+        }
+    }
+
+    private void CancelEdit()
+    {
+        editProduct = null;
+    }
+}
